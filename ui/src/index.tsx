@@ -1,8 +1,10 @@
 import * as React from 'react';
-import { useReports } from './api';
+import { useInventories, useReports } from './api';
 import { ResultsView, Styles, SummaryCounts } from './components';
 import { AppPolicies, GlobalPolicies } from './dashboard/Dashboard';
-import { Application, LiveResource, ResourceRef } from './types';
+import { PreSync } from './dashboard/PreSync';
+import { DashboardStyles } from './dashboard/styles';
+import { Application, LiveResource, PolicyInfo, ResourceRef } from './types';
 
 const TITLE = 'Kyverno';
 
@@ -42,16 +44,30 @@ const StatusPanel = ({ application, openFlyout }: { application: Application; op
           <span className='kyv__muted'>…</span>
         )}
       </div>
-      <div className='application-status-panel__item-name kyv__muted'>Kyverno · click for details</div>
+      <div className='application-status-panel__item-name kyv__muted'>Kyverno · results &amp; pre-sync check</div>
     </div>
   );
 };
 
-// Flyout opened from the status panel: every result of the application.
+// Pre-sync check inside the flyout, with the documented fixes of the app's cluster.
+const FlyoutPreSync = ({ application }: { application: Application }) => {
+  const inventory = useInventories([{ cluster: '', app: application }]);
+  const fixes = React.useMemo(() => {
+    const m = new Map<string, PolicyInfo>();
+    inventory.policies.forEach((p) => (p.remediation || p.remediationUrl) && !m.has(p.name) && m.set(p.name, p));
+    return m;
+  }, [inventory.policies]);
+  return <PreSync app={application} fixes={fixes} />;
+};
+
+// Flyout opened from the status panel: every result of the application, and
+// the pre-sync check of its desired state.
 const Flyout = ({ application }: { application: Application }) => {
   const state = useReports(application);
+  const [tab, setTab] = React.useState<'results' | 'presync'>('results');
   return (
     <div className='kyd kyd--panel' style={{ padding: '0 1em' }}>
+      <DashboardStyles />
       <div className='kyd-head' style={{ marginBottom: 12 }}>
         <h3 className='kyd-head__title' style={{ fontSize: 18 }}>
           <span className='kyd-head__icon'>
@@ -61,7 +77,17 @@ const Flyout = ({ application }: { application: Application }) => {
         </h3>
         <span className='kyd-tag'>{application.metadata.name}</span>
       </div>
-      <ResultsView state={state} showResource={true} app={application} />
+      <div className='kyd-tabs'>
+        <button className={'kyd-tab' + (tab === 'results' ? ' kyd-tab--active' : '')} onClick={() => setTab('results')}>
+          <i className='fa fa-list' style={{ marginRight: 6 }} />
+          Current results
+        </button>
+        <button className={'kyd-tab' + (tab === 'presync' ? ' kyd-tab--active' : '')} onClick={() => setTab('presync')}>
+          <i className='fa fa-vial' style={{ marginRight: 6 }} />
+          Pre-sync check
+        </button>
+      </div>
+      {tab === 'results' ? <ResultsView state={state} showResource={true} app={application} /> : <FlyoutPreSync application={application} />}
     </div>
   );
 };
