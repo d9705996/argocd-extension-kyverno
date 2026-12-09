@@ -1,6 +1,10 @@
-# argocd-extension-kyverno
+<p align="center">
+  <img src="docs/logo.svg" alt="argocd-extension-kyverno logo" width="120">
+</p>
 
-Kyverno policy results, policies, exceptions and a pre-sync policy check inside the Argo CD UI.
+<h1 align="center">argocd-extension-kyverno</h1>
+
+<p align="center">Kyverno policy results, policies, exceptions and a pre-sync policy check inside the Argo CD UI.</p>
 
 > Community project, not affiliated with the Argo or Kyverno projects.
 

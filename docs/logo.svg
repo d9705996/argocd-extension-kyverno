@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="argocd-extension-kyverno">
+  <!-- Argo CD palette: orange #EF7B4D, navy #0F2733, synced green #18BE94 -->
+  <!-- reconcile ring (like Argo CD's sync icon) -->
+  <g fill="none" stroke="#18BE94" stroke-width="8" stroke-linecap="round">
+    <path d="M 21 50 A 45 45 0 0 1 97 27"/>
+    <path d="M 107 78 A 45 45 0 0 1 31 101"/>
+  </g>
+  <g fill="#18BE94" stroke="#18BE94" stroke-width="3" stroke-linejoin="round">
+    <path d="M 108 17 L 107 41 L 86 30 Z"/>
+    <path d="M 20 111 L 21 87 L 42 98 Z"/>
+  </g>
+  <!-- policy shield: flat Argo orange with a navy outline -->
+  <path d="M64 24 L95 36 V61 C95 82 82 96 64 104 C46 96 33 82 33 61 V36 Z"
+        fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M64 24 L95 36 V61 C95 82 82 96 64 104 C46 96 33 82 33 61 V36 Z"
+        fill="#EF7B4D" stroke="#0F2733" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M64 31 L89 40.5 V61 C89 78 79 89.5 64 96.5 Z" fill="#E0663A"/>
+  <path d="M49 63 L60 74 L80 51" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
