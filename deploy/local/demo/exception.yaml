@@ -1,0 +1,18 @@
+# Demo: kustomize-guestbook is exempt from require-run-as-nonroot (reported as "skip").
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: kustomize-guestbook-runs-as-root
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: require-run-as-nonroot
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: only-kustomize-guestbook
+      expression: "object.metadata.namespace == 'kustomize-guestbook'"
+  expiresAt: "2027-03-31T00:00:00Z"
+  properties:
+    reason: Upstream guestbook image runs as root; fix tracked upstream
+    ticket: SEC-142
+    approved-by: platform-team

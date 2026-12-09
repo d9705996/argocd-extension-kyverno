@@ -1,0 +1,166 @@
+# Backend for the Kyverno Argo CD extension. Deploy into the Argo CD namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kyverno-argocd-backend
+  namespace: argocd
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno-argocd-backend
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get]
+  # list + watch: the backend keeps reports in memory (CACHE_REPORTS).
+  - apiGroups: [wgpolicyk8s.io]
+    resources: [policyreports, clusterpolicyreports]
+    verbs: [list, watch]
+  - apiGroups: [openreports.io]
+    resources: [reports, clusterreports]
+    verbs: [list, watch]
+  # Policies tab: read-only inventory of policies and exceptions.
+  - apiGroups: [policies.kyverno.io]
+    resources:
+      - validatingpolicies
+      - namespacedvalidatingpolicies
+      - imagevalidatingpolicies
+      - namespacedimagevalidatingpolicies
+      - mutatingpolicies
+      - namespacedmutatingpolicies
+      - generatingpolicies
+      - namespacedgeneratingpolicies
+      - deletingpolicies
+      - namespaceddeletingpolicies
+      - policyexceptions
+    verbs: [list]
+  - apiGroups: [kyverno.io]
+    resources: [clusterpolicies, policies, policyexceptions]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kyverno-argocd-backend
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kyverno-argocd-backend
+subjects:
+  - kind: ServiceAccount
+    name: kyverno-argocd-backend
+    namespace: argocd
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kyverno-argocd-backend
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: kyverno-argocd-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kyverno-argocd-backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kyverno-argocd-backend
+    spec:
+      serviceAccountName: kyverno-argocd-backend
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: kyverno-argocd-backend:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # The cluster this backend runs in, as Argo CD destinations name it
+            # (by URL or by cluster name).
+            - name: ALLOWED_CLUSTER_URLS
+              value: https://kubernetes.default.svc
+            - name: ALLOWED_CLUSTER_NAMES
+              value: in-cluster
+            # Apps on other clusters: "true" reads them with the credentials in
+            # Argo CD's cluster secrets (needs deploy/remote-clusters.yaml);
+            # otherwise they get HTTP 501.
+            - name: REMOTE_CLUSTERS
+              value: "false"
+            - name: ARGOCD_NAMESPACE
+              value: argocd
+            # Credential plugins remote clusters may use (execProviderConfig /
+            # awsAuthConfig), by file name. argocd-k8s-auth ships in the
+            # Dockerfile.cloud-auth image variant.
+            - name: ALLOWED_EXEC_COMMANDS
+              value: argocd-k8s-auth,kubelogin,gke-gcloud-auth-plugin,aws-iam-authenticator,aws
+            # Writable home for credential plugins (the root filesystem is read only).
+            - name: HOME
+              value: /tmp
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              # The Kyverno CLI of the pre-sync check runs in this container.
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Scratch files of the pre-sync check (Kyverno CLI input).
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kyverno-argocd-backend
+  namespace: argocd
+spec:
+  selector:
+    app.kubernetes.io/name: kyverno-argocd-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# The backend trusts the Argocd-* headers set by argocd-server's proxy, so only
+# argocd-server may reach it. (Needs a CNI that enforces NetworkPolicy.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kyverno-argocd-backend
+  namespace: argocd
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kyverno-argocd-backend
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: argocd-server
+      ports:
+        - port: 8080

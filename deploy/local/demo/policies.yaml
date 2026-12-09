@@ -1,0 +1,170 @@
+# Audit-mode sample policies so the demo app produces a mix of pass and fail results.
+# Kyverno >= 1.20 only accepts the CEL-based policies.kyverno.io types; Pod
+# policies are auto-generated for Deployments etc. (autogen).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow latest tag
+    policies.kyverno.io/description: >-
+      The ':latest' tag is mutable and can lead to unexpected errors if the image changes. Pin images to an immutable tag or digest.
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/remediation: |-
+      Pin every container image to a version tag or a digest:
+
+      containers:
+        - name: app
+          image: ghcr.io/example/app:1.4.2   # or ...@sha256:<digest>
+    policies.kyverno.io/remediation-url: https://kyverno.io/policies/best-practices/disallow-latest-tag/disallow-latest-tag/
+spec:
+  validationActions: [Audit]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.spec.containers.all(c, c.image.contains(':') && !c.image.endsWith(':latest'))"
+      message: "Images must use a pinned tag, not 'latest' or no tag."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-requests-limits
+  annotations:
+    policies.kyverno.io/title: Require requests and limits
+    policies.kyverno.io/description: >-
+      Without resource requests the scheduler cannot place Pods reliably, and without a memory limit one container can exhaust a node. Set cpu/memory requests and a memory limit on every container.
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/remediation: |-
+      Give every container CPU and memory requests and a memory limit:
+
+      containers:
+        - name: app
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+    policies.kyverno.io/remediation-url: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+spec:
+  validationActions: [Audit]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) &&
+          has(c.resources.requests) && 'cpu' in c.resources.requests && 'memory' in c.resources.requests &&
+          has(c.resources.limits) && 'memory' in c.resources.limits)
+      message: "CPU and memory requests and a memory limit are required for every container."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-run-as-nonroot
+  annotations:
+    policies.kyverno.io/title: Require runAsNonRoot
+    policies.kyverno.io/description: >-
+      Containers running as root can escalate to the node if they break out. Set securityContext.runAsNonRoot: true on the Pod or every container, and use an image that runs as a non-root user.
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/remediation: |-
+      Run the pod as a non-root user (the image must support it):
+
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+    policies.kyverno.io/remediation-url: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+spec:
+  validationActions: [Audit]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        (has(object.spec.securityContext) && has(object.spec.securityContext.runAsNonRoot) &&
+          object.spec.securityContext.runAsNonRoot == true) ||
+        object.spec.containers.all(c, has(c.securityContext) && has(c.securityContext.runAsNonRoot) &&
+          c.securityContext.runAsNonRoot == true)
+      message: "Pods must set securityContext.runAsNonRoot to true."
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-app-label
+  annotations:
+    policies.kyverno.io/title: Require app.kubernetes.io/name label
+    policies.kyverno.io/description: >-
+      The recommended app.kubernetes.io/name label identifies which application a resource belongs to, for tooling, cost reports and incident response.
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: low
+    policies.kyverno.io/remediation: |-
+      Add the app.kubernetes.io/name label to the resource metadata:
+
+      metadata:
+        labels:
+          app.kubernetes.io/name: my-app
+    policies.kyverno.io/remediation-url: https://kubernetes.io/docs/concepts/overview/working-with-objects/common-labels/
+spec:
+  validationActions: [Audit]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [services]
+  validations:
+    - expression: "has(object.metadata.labels) && 'app.kubernetes.io/name' in object.metadata.labels"
+      message: "The label app.kubernetes.io/name is required."
+---
+# Enforced (Deny): blocks privileged containers at admission. Nothing in the demo violates it.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged-containers
+  annotations:
+    policies.kyverno.io/title: Disallow privileged containers
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: critical
+    policies.kyverno.io/remediation: |-
+      Remove privileged mode (or set it to false) on every container:
+
+      containers:
+        - name: app
+          securityContext:
+            privileged: false
+    policies.kyverno.io/remediation-url: https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline
+    policies.kyverno.io/description: >-
+      Privileged containers share the host's namespaces and devices, which effectively gives them root on the node.
+      Remove securityContext.privileged or set it to false.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) ||
+          c.securityContext.privileged == false)
+      message: "Privileged containers are not allowed."

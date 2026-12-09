@@ -1,0 +1,14 @@
+# Kyverno Helm values for local development: one replica each, no cleanup controller.
+admissionController:
+  replicas: 1
+backgroundController:
+  replicas: 1
+reportsController:
+  replicas: 1
+cleanupController:
+  enabled: false
+# Kyverno ignores PolicyExceptions unless this is enabled (off by default).
+features:
+  policyExceptions:
+    enabled: true
+    namespace: ""   # accept exceptions from any namespace
