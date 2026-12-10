@@ -8,6 +8,8 @@
 
 > Community project, not affiliated with the Argo or Kyverno projects.
 
+![Policy health](docs/screenshots/policy-health.png)
+
 Shows Kyverno policy report results inside the Argo CD UI:
 
 - **Status panel** item on every application: counts of fail / warn / pass. Click it to open a flyout with every result for the application.
@@ -23,6 +25,14 @@ Shows Kyverno policy report results inside the Argo CD UI:
 - **"Policies" application view** (shield icon in the view switcher): the same dashboard for one application, with namespace, kind and severity filters, plus:
   - *Pre-sync check:* evaluates the application's desired state (what the next sync would apply) against its cluster's policies before you sync. It says whether the sync would be **rejected** (an Enforce policy fails on an out-of-sync resource), which violations are **new**, and which already fail today.
 - **How to fix:** next to every violation (resource tab, flyout, Violations, pre-sync check) when the policy documents a fix, see [Remediation hints](#remediation-hints).
+
+| Violations, with how to fix | Policies and enforce readiness |
+| --- | --- |
+| ![Violations](docs/screenshots/violations.png) | ![Policies](docs/screenshots/policies.png) |
+| **Pre-sync check** | **Exceptions** |
+| ![Pre-sync check](docs/screenshots/pre-sync-check.png) | ![Exceptions](docs/screenshots/exceptions.png) |
+| **Resource tab** | |
+| ![Resource tab](docs/screenshots/resource-tab.png) | |
 
 Argo CD always appends extension pages to the end of the navigation; the position can't be chosen.
 
@@ -102,6 +112,7 @@ Tested locally with **Argo CD v3.6.4** and **Kyverno v1.20.0**. Kyverno 1.20 no 
 | `deploy/backend.yaml` | Backend Deployment, Service, RBAC, NetworkPolicy |
 | `deploy/local/` | Helm values and demo policies and app for the local environment |
 | `hack/` | Local environment scripts (bash; on Windows run them from Git Bash) |
+| `docs/` | Logo, social preview image, screenshots |
 
 ## Local development
 
@@ -133,25 +144,44 @@ Backend tests without Go installed:
 docker run --rm -v "$PWD/backend:/src" -w /src golang:1.25-alpine go test ./...
 ```
 
-## Installing in a real Argo CD
+## Installation
 
-1. **Backend:** build and push the image from `backend/`, set it in `deploy/backend.yaml`, and apply it to the Argo CD namespace. For remote clusters also apply `deploy/remote-clusters.yaml` and set `REMOTE_CLUSTERS=true` (see [Remote clusters](#remote-clusters)).
-2. **Argo CD config** (see `deploy/local/argocd-values.yaml` for the Helm form):
-   - `argocd-cmd-params-cm`: `server.enable.proxy.extension: "true"`
-   - `argocd-cm`: `extension.config` pointing `kyverno` at the backend Service
-   - `argocd-rbac-cm`: `p, <role>, extensions, invoke, kyverno, allow`
-   - Recommended: exclude `wgpolicyk8s.io`, `openreports.io`, `reports.kyverno.io` in `resource.exclusions`
-3. **UI bundle:** `npm run package` in `ui/` produces `dist/extension-kyverno.tar`. Publish it, for example as a GitHub release asset, and install it with the chart's `server.extensions` (argocd-extension-installer):
-   ```yaml
-   server:
-     extensions:
-       enabled: true
-       extensionList:
-         - name: extension-kyverno
-           env:
-             - name: EXTENSION_URL
-               value: https://github.com/kazmkorkmaz/argocd-extension-kyverno/releases/download/<version>/extension-kyverno.tar
-   ```
+Tested with Argo CD v3.6 and Kyverno v1.20 (policy reports enabled). Older versions may work but are untested. Step 2 uses the Argo CD Helm chart; the equivalent ConfigMap changes are listed below it.
+
+**1. Backend** (into the `argocd` namespace):
+
+```bash
+kubectl apply -k "https://github.com/kazmkorkmaz/argocd-extension-kyverno//deploy?ref=v0.1.0"
+```
+
+This installs a Deployment, Service, NetworkPolicy and a read-only ClusterRole (policy reports, Kyverno policies and exceptions, Argo CD applications). If Argo CD runs in another namespace, change `namespace` and `ARGOCD_NAMESPACE` in `deploy/backend.yaml`.
+
+**2. Argo CD:** merge [`deploy/argocd-values.yaml`](deploy/argocd-values.yaml) into your Argo CD Helm values and upgrade:
+
+```bash
+helm upgrade argocd argo/argo-cd -n argocd -f your-values.yaml -f argocd-values.yaml
+```
+
+It enables the proxy extension, points `kyverno` at the backend, grants `extensions, invoke, kyverno` to `role:admin` and `role:readonly` (adjust to your roles), and installs the UI bundle from the GitHub release with its checksum.
+
+Without Helm, make the same changes by hand:
+- `argocd-cmd-params-cm`: `server.enable.proxy.extension: "true"`
+- `argocd-cm`: the `extension.config` block from `argocd-values.yaml`
+- `argocd-rbac-cm`: `p, <role>, extensions, invoke, kyverno, allow`
+- UI bundle: extract [`extension-kyverno.tar`](https://github.com/kazmkorkmaz/argocd-extension-kyverno/releases) into `/tmp/extensions/` of argocd-server (for example with an init container running [argocd-extension-installer](https://github.com/argoproj-labs/argocd-extension-installer)).
+
+**3. Remote clusters** (optional): see [Remote clusters](#remote-clusters).
+
+Reload the Argo CD UI: applications get a Kyverno status panel and resource tab, and the sidebar a "Policies" page.
+
+## Releasing (maintainers)
+
+```bash
+bash hack/release.sh v0.1.0          # builds the UI bundle, checksums and the backend image
+bash hack/release.sh v0.1.0 --push   # also pushes the image (after: docker login ghcr.io)
+```
+
+Then tag `v0.1.0`, create a GitHub release from the tag and attach `ui/dist/extension-kyverno.tar` and `ui/dist/checksums.txt`. Make the `backend` package on ghcr.io public once. Bump the version in `deploy/kustomization.yaml`, `deploy/backend.yaml`, `deploy/argocd-values.yaml` and the README.
 
 ## Security model
 
@@ -171,3 +201,7 @@ Argo CD authenticates the user and checks `get` on the application and `invoke` 
 - The pre-sync check covers validating CEL policies only (see [Pre-sync check](#pre-sync-check)).
 - The application summary counts managed resources only (Deployment, not its Pods) to avoid duplicates through Kyverno's autogen rules.
 - Read only. A possible next step is creating PolicyExceptions from the UI.
+
+## License
+
+[Apache License 2.0](LICENSE).

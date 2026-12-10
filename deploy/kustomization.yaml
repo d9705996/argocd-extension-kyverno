@@ -1,0 +1,11 @@
+# Backend of the Kyverno Argo CD extension, in the argocd namespace:
+#   kubectl apply -k "https://github.com/kazmkorkmaz/argocd-extension-kyverno//deploy?ref=v0.1.0"
+# Remote clusters (optional): also apply remote-clusters.yaml and set
+# REMOTE_CLUSTERS=true, see README.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - backend.yaml
+images:
+  - name: ghcr.io/kazmkorkmaz/argocd-extension-kyverno/backend
+    newTag: v0.1.0

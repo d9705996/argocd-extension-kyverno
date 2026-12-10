@@ -14,9 +14,11 @@
 # only argocd-server can reach the backend.
 #
 # Supported cluster credentials: bearer token, basic auth, TLS client
-# certificate (+ caData / insecure / serverName / proxyUrl). Clusters that use
-# exec plugins or AWS IAM (EKS, GKE, AKS workload identity) are reported as
-# "not supported" in the UI.
+# certificate (+ caData / insecure / serverName / proxyUrl), and credential
+# plugins (execProviderConfig, awsAuthConfig) for EKS / GKE / AKS: those need
+# the plugin in the image (backend/Dockerfile.cloud-auth) and the backend's
+# service account to have the same cloud identity as Argo CD's controller.
+# See README, "Remote clusters".
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

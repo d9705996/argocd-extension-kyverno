@@ -1,0 +1,39 @@
+# Argo CD Helm values (chart argo/argo-cd) to enable the Kyverno extension.
+# Merge into your own values. Install the backend first:
+#   kubectl apply -k "https://github.com/kazmkorkmaz/argocd-extension-kyverno//deploy?ref=v0.1.0"
+configs:
+  params:
+    # Required for the /extensions/kyverno/* proxy to the backend.
+    server.enable.proxy.extension: true
+  cm:
+    extension.config: |
+      extensions:
+        - name: kyverno
+          backend:
+            services:
+              - url: http://kyverno-argocd-backend.argocd.svc.cluster.local:8080
+    # Recommended by Kyverno: keep policy reports out of Argo CD's cache.
+    resource.exclusions: |
+      - apiGroups: [wgpolicyk8s.io, openreports.io, reports.kyverno.io]
+        kinds: ["*"]
+        clusters: ["*"]
+  rbac:
+    # Who may use the extension. Its data is further limited to applications
+    # the user can already see.
+    policy.csv: |
+      p, role:admin, extensions, invoke, kyverno, allow
+      p, role:readonly, extensions, invoke, kyverno, allow
+
+server:
+  # The UI bundle, downloaded at startup by argocd-extension-installer.
+  extensions:
+    enabled: true
+    extensionList:
+      - name: extension-kyverno
+        env:
+          - name: EXTENSION_NAME
+            value: kyverno
+          - name: EXTENSION_URL
+            value: https://github.com/kazmkorkmaz/argocd-extension-kyverno/releases/download/v0.1.0/extension-kyverno.tar
+          - name: EXTENSION_CHECKSUM_URL
+            value: https://github.com/kazmkorkmaz/argocd-extension-kyverno/releases/download/v0.1.0/checksums.txt
