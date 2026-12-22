@@ -141,11 +141,13 @@ func (c *Cache) run(ctx context.Context, s *store, w Watcher) {
 			if next != "" {
 				rv = next
 			}
+			if err != nil && ctx.Err() == nil {
+				c.log.Warn("watch reports", "path", s.path, "err", err)
+			}
 			if gone {
 				break
 			}
 			if err != nil && ctx.Err() == nil {
-				c.log.Warn("watch reports", "path", s.path, "err", err)
 				sleep(ctx, retryInterval)
 			} else if time.Since(started) < time.Second {
 				sleep(ctx, retryInterval) // stream closed at once: don't spin
