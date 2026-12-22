@@ -183,10 +183,10 @@ func (c *Client) do(hc *http.Client, req *http.Request) (*http.Response, error) 
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.exec == nil {
 		return resp, err
 	}
+	c.exec.Invalidate()
 	if err := resp.Body.Close(); err != nil {
 		return nil, fmt.Errorf("close unauthorized response: %w", err)
 	}
-	c.exec.Invalidate()
 	retry := req.Clone(req.Context())
 	if err := c.authorize(retry); err != nil {
 		return nil, err
