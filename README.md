@@ -148,10 +148,12 @@ docker run --rm -v "$PWD/backend:/src" -w /src golang:1.25-alpine go test ./...
 
 Tested with Argo CD v3.6 and Kyverno v1.20 (policy reports enabled). Older versions may work but are untested. Step 2 uses the Argo CD Helm chart; the equivalent ConfigMap changes are listed below it.
 
+For release v0.1.0 (the links work after it is published):
+
 **1. Backend** (into the `argocd` namespace):
 
 ```bash
-kubectl apply -k "https://github.com/kazmkorkmaz/argocd-extension-kyverno//deploy?ref=v0.1.0"
+kubectl apply -k "https://github.com/d9705996/argocd-extension-kyverno//deploy?ref=v0.1.0"
 ```
 
 This installs a Deployment, Service, NetworkPolicy and a read-only ClusterRole (policy reports, Kyverno policies and exceptions, Argo CD applications). If Argo CD runs in another namespace, change `namespace` and `ARGOCD_NAMESPACE` in `deploy/backend.yaml`.
@@ -168,7 +170,7 @@ Without Helm, make the same changes by hand:
 - `argocd-cmd-params-cm`: `server.enable.proxy.extension: "true"`
 - `argocd-cm`: the `extension.config` block from `argocd-values.yaml`
 - `argocd-rbac-cm`: `p, <role>, extensions, invoke, kyverno, allow`
-- UI bundle: extract [`extension-kyverno.tar`](https://github.com/kazmkorkmaz/argocd-extension-kyverno/releases) into `/tmp/extensions/` of argocd-server (for example with an init container running [argocd-extension-installer](https://github.com/argoproj-labs/argocd-extension-installer)).
+- UI bundle: extract [`extension-kyverno.tar`](https://github.com/d9705996/argocd-extension-kyverno/releases) into `/tmp/extensions/` of argocd-server (for example with an init container running [argocd-extension-installer](https://github.com/argoproj-labs/argocd-extension-installer)).
 
 **3. Remote clusters** (optional): see [Remote clusters](#remote-clusters).
 
@@ -176,12 +178,36 @@ Reload the Argo CD UI: applications get a Kyverno status panel and resource tab,
 
 ## Releasing (maintainers)
 
-```bash
-bash hack/release.sh v0.1.0          # builds the UI bundle, checksums and the backend image
-bash hack/release.sh v0.1.0 --push   # also pushes the image (after: docker login ghcr.io)
-```
+1. Run **Prepare release** from the default branch in GitHub Actions, providing a
+   version such as `v1.2.3` or `v1.2.3-rc.1`. Review and merge the generated PR.
+   If the intended version is already present, no PR is needed.
+2. Tag the merged commit and push the tag:
+   ```bash
+   git tag v1.2.3 <merged-commit>
+   git push origin v1.2.3
+   ```
+3. The release workflow checks that the tag matches the deployment and UI
+   versions, runs the checks, publishes `extension-kyverno.tar` and
+   `checksums.txt`, and pushes the backend image for `linux/amd64` and
+   `linux/arm64`. Stable releases also update the image's `latest` tag;
+   prereleases do not. Publish stable releases in order, one at a time, to avoid
+   moving `latest` backwards. GitHub generates the release notes.
 
-Then tag `v0.1.0`, create a GitHub release from the tag and attach `ui/dist/extension-kyverno.tar` and `ui/dist/checksums.txt`. Make the `backend` package on ghcr.io public once. Bump the version in `deploy/kustomization.yaml`, `deploy/backend.yaml`, `deploy/argocd-values.yaml` and the README.
+The workflows need permission to write repository contents and packages. Enable
+Actions to create pull requests in the repository settings and make the GHCR
+package public after its first publication. A PR created with `GITHUB_TOKEN`
+requires someone with write access to approve its CI workflow runs. Tags must
+point to commits on the default branch.
+
+If publication fails, inspect the workflow before retrying. An image may
+already have been pushed. If a draft release was left behind, delete that draft
+and rerun the failed workflow; do not delete a published release to retry.
+Release tags and image tags should not be reused for different commits.
+
+For a local build, run `bash hack/release.sh v1.2.3`; add `--push` to push the
+image using an existing Docker login. The version must match the checked-out
+manifests. The default image includes the Kyverno CLI but not cloud credential
+plugins; see [Remote clusters](#remote-clusters) for the optional image variant.
 
 ## Security model
 
