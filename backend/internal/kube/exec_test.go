@@ -56,7 +56,9 @@ func TestExecCredentialPlugin(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		fmt.Fprintf(w, `{"token": %q}`, strings.TrimPrefix(auth, "Bearer "))
+		if _, err := fmt.Fprintf(w, `{"token": %q}`, strings.TrimPrefix(auth, "Bearer ")); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	}))
 	defer srv.Close()
 

@@ -140,7 +140,7 @@ func (r *Runner) Available() bool {
 
 // Run evaluates resources against policies (with exceptions) and returns the
 // results, as the CLI's policy report.
-func (r *Runner) Run(ctx context.Context, policies, exceptions, resources []Object) ([]reports.Result, error) {
+func (r *Runner) Run(ctx context.Context, policies, exceptions, resources []Object) (_ []reports.Result, resultErr error) {
 	if !r.Available() {
 		return nil, ErrNoCLI
 	}
@@ -160,7 +160,11 @@ func (r *Runner) Run(ctx context.Context, policies, exceptions, resources []Obje
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("remove evaluation files: %w", err))
+		}
+	}()
 	write := func(name string, objs []Object) (string, error) {
 		var buf bytes.Buffer
 		for i, o := range objs {

@@ -93,7 +93,11 @@ func (s *Server) Handler() http.Handler {
 		}
 	})
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte("ok")); err != nil {
+			slog.Error("write health response", "err", err)
+		}
+	})
 	mux.HandleFunc("GET /api/v1/reports", s.reports)
 	mux.HandleFunc("GET /api/v1/inventory", s.inventory)
 	mux.HandleFunc("POST /api/v1/evaluate", s.evaluate)
@@ -205,7 +209,7 @@ func (s *Server) reports(w http.ResponseWriter, r *http.Request) {
 		// The user is authorized for this application only: allow its managed
 		// resources, and resources in its namespaces (Pods, ReplicaSets, ...
 		// that Argo CD shows as children but does not list as managed).
-		if !managed[target.Key()] && !(target.Namespace != "" && contains(appNamespaces, target.Namespace)) {
+		if !managed[target.Key()] && (target.Namespace == "" || !contains(appNamespaces, target.Namespace)) {
 			s.fail(w, http.StatusForbidden, "resource does not belong to this application")
 			return
 		}
