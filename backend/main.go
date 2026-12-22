@@ -40,9 +40,8 @@ func main() {
 	}
 	s := &server.Server{Kube: kc, ClusterURLs: server.ParseList(urls), ClusterNames: server.ParseList(names), Log: log}
 
-	// Remote clusters: read through the credentials in Argo CD's cluster
-	// secrets. Off by default because it needs read access to those secrets.
 	remote := os.Getenv("REMOTE_CLUSTERS") == "true"
+	clusterConfigNS := os.Getenv("CLUSTER_CONFIGMAP_NAMESPACE")
 	argoNS := os.Getenv("ARGOCD_NAMESPACE")
 	if argoNS == "" {
 		argoNS = "argocd"
@@ -54,9 +53,10 @@ func main() {
 	}
 	s.Clusters = &clusters.Registry{
 		Local: kc, LocalURLs: s.ClusterURLs, LocalNames: s.ClusterNames, LocalName: s.LocalClusterName(),
-		Remote: remote, Namespace: argoNS,
+		Remote: remote, Namespace: argoNS, ConfigMapNamespace: clusterConfigNS,
+		ConfigMapSelector: os.Getenv("CLUSTER_CONFIGMAP_LABEL_SELECTOR"),
 	}
-	log.Info("clusters", "remote", remote, "argocdNamespace", argoNS)
+	log.Info("clusters", "remote", remote, "argocdNamespace", argoNS, "clusterConfigMapNamespace", clusterConfigNS)
 
 	// Pre-sync check: the Kyverno CLI, shipped in the backend image.
 	cli := os.Getenv("KYVERNO_CLI")

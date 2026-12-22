@@ -81,7 +81,13 @@ The Policies page scans applications 12 at a time and redraws at most every 300 
 
 ### Remote clusters
 
-Applications deployed to other clusters are read with the credentials Argo CD stores in its cluster secrets (`argocd.argoproj.io/secret-type: cluster`). This is opt-in:
+For remote clusters, prefer a dedicated ConfigMap namespace and a workload identity with read-only permissions on the target clusters. Set `REMOTE_CLUSTERS=true` and `CLUSTER_CONFIGMAP_NAMESPACE` to that namespace. Give the backend ServiceAccount only `list` on ConfigMaps there. Restrict who can write there: those objects select the remote endpoints and authentication configuration.
+
+Each ConfigMap needs the label `argocd-extension.io/cluster: "true"` and the string keys `data.name` (the Argo CD cluster name), `data.server` (the HTTPS endpoint), and `data.config` (JSON containing public TLS information and, if needed, an `execProviderConfig`). Do not put credentials in the ConfigMaps. A missing ConfigMap or a failed lookup never falls back to Secret discovery.
+
+To reuse existing non-secret ConfigMaps with another label, set `CLUSTER_CONFIGMAP_LABEL_SELECTOR` to their Kubernetes label selector. This filters discovery, not authorization: namespace RBAC still controls access.
+
+For legacy installations only, if `CLUSTER_CONFIGMAP_NAMESPACE` is unset, remote discovery reads Argo CD cluster Secrets. The required `list` permission can expose **all** Secrets in the Argo CD namespace: Kubernetes RBAC does not enforce the application's label selector. To enable legacy Secret discovery:
 
 ```bash
 kubectl -n argocd apply -f deploy/remote-clusters.yaml
@@ -92,8 +98,8 @@ kubectl -n argocd set env deploy/kyverno-argocd-backend REMOTE_CLUSTERS=true
 - Supported credentials: bearer token, basic auth, TLS client certificate (with `caData`, `insecure`, `serverName`, `proxyUrl`), and credential plugins:
   - `awsAuthConfig` (EKS): run as `argocd-k8s-auth aws --cluster-name ... [--role-arn ...]`, like Argo CD does.
   - `execProviderConfig` (GKE, AKS, kubelogin, ...): the plugin is run with the client-go exec protocol (`KUBERNETES_EXEC_INFO`, `ExecCredential`). Tokens are cached until shortly before they expire and renewed after a 401.
-  - Only plugins named in `ALLOWED_EXEC_COMMANDS` run (default `argocd-k8s-auth,kubelogin,gke-gcloud-auth-plugin,aws-iam-authenticator,aws`). The default image contains none of them: build `backend/Dockerfile.cloud-auth` to add `argocd-k8s-auth` (aws, gcp, azure; ~265 MB), or add your own plugin to the image. A missing or failing plugin shows as "cluster not readable: <reason>".
-  - The backend's service account needs the same cloud identity as `argocd-application-controller` (IRSA / EKS Pod Identity, GKE Workload Identity, Azure Workload Identity).
+  - Only plugins named in `ALLOWED_EXEC_COMMANDS` run (default `argocd-k8s-auth,kubelogin,gke-gcloud-auth-plugin,aws-iam-authenticator,aws`). Release images built with the updated Dockerfile include `argocd-k8s-auth` (AWS, GCP, Azure). Set `ALLOWED_EXEC_COMMANDS=argocd-k8s-auth` when it is the only plugin needed. A missing or failing plugin shows as "cluster not readable: <reason>".
+  - Give the backend its own workload identity and grant it only the remote report, policy and exception read permissions it needs. Do not reuse the Argo CD application controller's privileges.
 - Policies and exceptions are read per cluster, through one visible application on each cluster. With several clusters in view, the Policies tab adds a Cluster column, exceptions carry a cluster tag, and the policy panel shows results by cluster.
 - Without `REMOTE_CLUSTERS=true`, apps on other clusters return HTTP 501, as before.
 

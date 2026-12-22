@@ -88,16 +88,14 @@ spec:
               value: https://kubernetes.default.svc
             - name: ALLOWED_CLUSTER_NAMES
               value: in-cluster
-            # Apps on other clusters: "true" reads them with the credentials in
-            # Argo CD's cluster secrets (needs deploy/remote-clusters.yaml);
-            # otherwise they get HTTP 501.
+            # Apps on other clusters: set "true" and configure discovery.
+            # Set CLUSTER_CONFIGMAP_NAMESPACE for non-secret discovery.
             - name: REMOTE_CLUSTERS
               value: "false"
             - name: ARGOCD_NAMESPACE
               value: argocd
             # Credential plugins remote clusters may use (execProviderConfig /
-            # awsAuthConfig), by file name. argocd-k8s-auth ships in the
-            # Dockerfile.cloud-auth image variant.
+            # awsAuthConfig), by file name. argocd-k8s-auth ships in the image.
             - name: ALLOWED_EXEC_COMMANDS
               value: argocd-k8s-auth,kubelogin,gke-gcloud-auth-plugin,aws-iam-authenticator,aws
             # Writable home for credential plugins (the root filesystem is read only).
