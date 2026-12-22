@@ -154,12 +154,12 @@ docker run --rm -v "$PWD/backend:/src" -w /src golang:1.25-alpine go test ./...
 
 Tested with Argo CD v3.6 and Kyverno v1.20 (policy reports enabled). Older versions may work but are untested. Step 2 uses the Argo CD Helm chart; the equivalent ConfigMap changes are listed below it.
 
-For release v0.1.1 (the links work after it is published):
+For release v0.2.0 (the links work after it is published):
 
 **1. Backend** (into the `argocd` namespace):
 
 ```bash
-kubectl apply -k "https://github.com/d9705996/argocd-extension-kyverno//deploy?ref=v0.1.1"
+kubectl apply -k "https://github.com/d9705996/argocd-extension-kyverno//deploy?ref=v0.2.0"
 ```
 
 This installs a Deployment, Service, NetworkPolicy and a read-only ClusterRole (policy reports, Kyverno policies and exceptions, Argo CD applications). If Argo CD runs in another namespace, change `namespace` and `ARGOCD_NAMESPACE` in `deploy/backend.yaml`.
