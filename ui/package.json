@@ -1,6 +1,6 @@
 {
   "name": "kyverno-argocd-extension-ui",
-  "version": "0.0.2",
+  "version": "0.1.1",
   "private": true,
   "license": "Apache-2.0",
   "description": "Argo CD UI extension that shows Kyverno policy report results",
