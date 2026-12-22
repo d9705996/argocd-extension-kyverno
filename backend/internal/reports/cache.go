@@ -141,11 +141,13 @@ func (c *Cache) run(ctx context.Context, s *store, w Watcher) {
 			if next != "" {
 				rv = next
 			}
+			if err != nil && ctx.Err() == nil {
+				c.log.Warn("watch reports", "path", s.path, "err", err)
+			}
 			if gone {
 				break
 			}
 			if err != nil && ctx.Err() == nil {
-				c.log.Warn("watch reports", "path", s.path, "err", err)
 				sleep(ctx, retryInterval)
 			} else if time.Since(started) < time.Second {
 				sleep(ctx, retryInterval) // stream closed at once: don't spin
@@ -193,13 +195,17 @@ type event struct {
 
 // watch applies events until the stream ends. It returns the last resource
 // version seen, and gone=true when a re-list is needed (410 / expired).
-func (c *Cache) watch(ctx context.Context, s *store, w Watcher, rv string) (string, bool, error) {
+func (c *Cache) watch(ctx context.Context, s *store, w Watcher, rv string) (_ string, _ bool, resultErr error) {
 	q := url.Values{"watch": {"1"}, "allowWatchBookmarks": {"true"}, "timeoutSeconds": {fmt.Sprint(int(watchTimeout.Seconds()))}, "resourceVersion": {rv}}
 	body, err := w.Watch(ctx, s.path+"?"+q.Encode())
 	if err != nil {
 		return "", errors.Is(err, kube.ErrNotFound), err
 	}
-	defer body.Close()
+	defer func() {
+		if err := body.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("close watch stream: %w", err))
+		}
+	}()
 	dec := json.NewDecoder(body)
 	last := ""
 	for {

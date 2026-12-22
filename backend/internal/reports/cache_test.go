@@ -1,8 +1,10 @@
 package reports
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -77,6 +79,7 @@ func TestCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		m := map[string]string{}
 		for _, r := range res {
 			m[r.Resource.Name] = r.Policy + "=" + r.Result
@@ -114,4 +117,45 @@ func TestCache(t *testing.T) {
 		t.Fatal("410 did not trigger a re-list")
 	}
 	f.mu.Unlock()
+}
+
+type goneAPI struct {
+	lists  int
+	cancel context.CancelFunc
+}
+
+func (f *goneAPI) Get(_ context.Context, _ string, out any) error {
+	f.lists++
+	if f.lists == 2 {
+		f.cancel()
+	}
+	return json.Unmarshal([]byte(`{"metadata":{"resourceVersion":"1"},"items":[]}`), out)
+}
+
+func (f *goneAPI) Watch(_ context.Context, _ string) (io.ReadCloser, error) {
+	return failingCloseStream{strings.NewReader(`{"type":"ERROR","object":{"code":410}}`)}, nil
+}
+
+type failingCloseStream struct{ io.Reader }
+
+func (failingCloseStream) Close() error { return errors.New("close failed") }
+
+func TestCacheLogsCloseErrorBeforeRelist(t *testing.T) {
+	oldRetry := retryInterval
+	retryInterval = time.Minute
+	defer func() { retryInterval = oldRetry }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	api := &goneAPI{cancel: cancel}
+	var logs bytes.Buffer
+	c := &Cache{g: api, log: slog.New(slog.NewTextHandler(&logs, nil))}
+	c.run(ctx, &store{path: nsPath}, api)
+
+	if api.lists != 2 {
+		t.Fatal("410 did not trigger an immediate re-list")
+	}
+	if !strings.Contains(logs.String(), "watch reports") || !strings.Contains(logs.String(), "close watch stream: close failed") {
+		t.Fatalf("close error was not logged: %s", logs.String())
+	}
 }

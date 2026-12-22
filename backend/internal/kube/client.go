@@ -183,8 +183,10 @@ func (c *Client) do(hc *http.Client, req *http.Request) (*http.Response, error) 
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.exec == nil {
 		return resp, err
 	}
-	resp.Body.Close()
 	c.exec.Invalidate()
+	if err := resp.Body.Close(); err != nil {
+		return nil, fmt.Errorf("close unauthorized response: %w", err)
+	}
 	retry := req.Clone(req.Context())
 	if err := c.authorize(retry); err != nil {
 		return nil, err
@@ -194,7 +196,7 @@ func (c *Client) do(hc *http.Client, req *http.Request) (*http.Response, error) 
 
 // Watch opens a watch stream (path must include watch=1). The caller reads
 // newline separated JSON events and closes the body.
-func (c *Client) Watch(ctx context.Context, path string) (io.ReadCloser, error) {
+func (c *Client) Watch(ctx context.Context, path string) (_ io.ReadCloser, resultErr error) {
 	req, err := c.newRequest(ctx, path)
 	if err != nil {
 		return nil, err
@@ -204,7 +206,11 @@ func (c *Client) Watch(ctx context.Context, path string) (io.ReadCloser, error) 
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		defer resp.Body.Close()
+		defer func() {
+			if err := resp.Body.Close(); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("close watch response: %w", err))
+			}
+		}()
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, ErrNotFound
 		}
@@ -215,7 +221,7 @@ func (c *Client) Watch(ctx context.Context, path string) (io.ReadCloser, error) 
 }
 
 // Get performs GET on an API path and decodes the JSON body into out.
-func (c *Client) Get(ctx context.Context, path string, out any) error {
+func (c *Client) Get(ctx context.Context, path string, out any) (resultErr error) {
 	req, err := c.newRequest(ctx, path)
 	if err != nil {
 		return err
@@ -224,7 +230,11 @@ func (c *Client) Get(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("close GET response: %w", err))
+		}
+	}()
 	if resp.StatusCode == http.StatusNotFound {
 		return ErrNotFound
 	}
